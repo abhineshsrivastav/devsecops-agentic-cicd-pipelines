@@ -1,0 +1,14 @@
+name: Scheduled Drift Detection
+
+on:
+  schedule:
+    - cron: "0 2 * * *"
+  workflow_dispatch:
+
+jobs:
+  drift_detection:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Execute Drift Check
+        run: bash ./scripts/check-drift.sh

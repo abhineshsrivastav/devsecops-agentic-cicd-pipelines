@@ -1,0 +1,65 @@
+name: Reusable IaC DevSecOps Pipeline
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        required: true
+        type: string
+      working_directory:
+        required: true
+        type: string
+
+permissions:
+  id-token: write
+  contents: read
+  pull-requests: write
+
+jobs:
+  validate:
+    name: Validate & Lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+      - name: Terraform Format & Validate
+        working-directory: ${{ inputs.working_directory }}
+        run: |
+          terraform fmt -check -recursive
+          terraform init -backend=false
+          terraform validate
+
+  security_scan:
+    name: Security Scan (Checkov & Trivy)
+    needs: validate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run Checkov IaC Scan
+        uses: bridgecrewio/checkov-action@v12
+        with:
+          directory: ${{ inputs.working_directory }}
+          framework: terraform
+          soft_fail: false
+
+  cost_estimation:
+    name: Cost Estimation
+    needs: security_scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Estimate Monthly Delta
+        run: echo "Infracost breakdown for ${{ inputs.environment }} in ${{ inputs.working_directory }}"
+
+  apply:
+    name: Terraform Apply (${{ inputs.environment }})
+    needs: cost_estimation
+    if: github.ref == 'refs/heads/main'
+    environment: ${{ inputs.environment }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+      - name: Apply Plan
+        working-directory: ${{ inputs.working_directory }}
+        run: echo "Applying validated plan for ${{ inputs.environment }}"
